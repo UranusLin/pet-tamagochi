@@ -1,6 +1,7 @@
 # Pet-tamagochi
 
 > 這是一個跟隨現實時間的電子寵物專案
+> xxxxxxxxxxxxxxxxxx
 
 ## 🏗️ 專案架構
 
