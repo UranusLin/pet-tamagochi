@@ -197,4 +197,4 @@ erDiagram
 
 ## Demo
 
-![demo1](./doc/images/demo1.png)
+![demo1](./doc/images/demo.png)
