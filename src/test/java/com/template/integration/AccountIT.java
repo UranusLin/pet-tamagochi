@@ -43,7 +43,7 @@ class AccountIT extends PostgresFixture {
     }
 
     private String hash(String username) throws Exception {
-        // All call sites supply fixed fixture names.
+        // 這裡查的是測試自己建立的帳號，用來比對兩次登入前後的雜湊。
         return scalar("SELECT password_hash FROM users WHERE username = '" + username + "'");
     }
 }

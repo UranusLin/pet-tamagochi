@@ -21,6 +21,7 @@ final class PasswordHash {
     private PasswordHash() {}
 
     static String create(String password) {
+        // 每次註冊都抽一份新的鹽值。兩個人就算取了同一組密碼，存進資料庫的結果也會不同。
         byte[] salt = new byte[SALT_BYTES];
         RANDOM.nextBytes(salt);
         byte[] key = derive(password, salt);

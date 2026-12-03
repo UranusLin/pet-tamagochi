@@ -84,6 +84,7 @@ class PetRulesTest {
         return new Pet(1, 1, stage.equals("EGG") ? null : SPECIES, "茶茶", stage, hunger, mood, START, START);
     }
 
+    // 讓每次抽籤都照指定順序出現，像 69 和 70 剛好就在普通、稀有的分界上。
     private static Random rolls(int... values) {
         return new Random() {
             private int index;

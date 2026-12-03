@@ -1,4 +1,4 @@
--- 建表順序由外鍵決定：飼主與物種 → 寵物 → 互動紀錄。
+-- 先建飼主和物種，再建寵物，最後才是互動紀錄。這樣每個外鍵都找得到要連的資料表。
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS users (
@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS pet_species (
 CREATE TABLE IF NOT EXISTS pets (
     id               INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     owner_id         INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    -- 蛋還沒孵出來時先留 NULL，餵食孵化後才填物種編號。
     species_id       INT REFERENCES pet_species(id),
     name             VARCHAR(50) NOT NULL,
     stage            VARCHAR(20) NOT NULL DEFAULT 'EGG' CHECK (stage IN ('EGG', 'BABY', 'CHILD', 'ADULT', 'RUNAWAY')),
@@ -28,6 +29,7 @@ CREATE TABLE IF NOT EXISTS pets (
     created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 互動紀錄跟著寵物走。玩家確認刪除寵物後，ON DELETE CASCADE 會一起清掉牠的紀錄。
 CREATE TABLE IF NOT EXISTS interaction_logs (
     id         INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     pet_id     INT NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
@@ -36,7 +38,7 @@ CREATE TABLE IF NOT EXISTS interaction_logs (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 依飼主查寵物、依寵物查最近紀錄，是選單最常用的兩條讀取路徑。
+-- 登入時用飼主編號找寵物，看紀錄時用寵物編號找最近十筆。兩個索引的欄位順序就照這兩種查法排。
 CREATE INDEX IF NOT EXISTS pets_owner_id_id_idx ON pets (owner_id, id DESC);
 CREATE INDEX IF NOT EXISTS interaction_logs_pet_time_idx
     ON interaction_logs (pet_id, created_at DESC NULLS LAST, id DESC);

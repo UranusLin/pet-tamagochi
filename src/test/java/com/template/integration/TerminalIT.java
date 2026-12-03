@@ -22,7 +22,7 @@ class TerminalIT extends PostgresFixture {
         assertEquals("HATCH,FEED,BATHE,PLAY",
                 scalar("SELECT string_agg(action, ',' ORDER BY id) FROM interaction_logs"));
 
-        // Earlier schemas permit NULL timestamps. A readable history still includes the old entry.
+        // 舊版的紀錄可以沒有時間。這裡留一筆，確認玩家重新登入後還是看得到那次陪玩。
         execute("INSERT INTO interaction_logs (pet_id, action, note, created_at) "
                 + "SELECT id, 'PLAY', '舊版紀錄', NULL FROM pets");
         String restart = run("1", "student", "classroom", "6", "5", "名字打錯", "0", "0");

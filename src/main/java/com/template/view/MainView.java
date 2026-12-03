@@ -114,6 +114,7 @@ public class MainView {
                 printDatabaseError();
             } catch (IllegalArgumentException | IllegalStateException e) {
                 System.out.println("❌ " + e.getMessage());
+                // 名字對不上時，可能是另一個視窗剛改了名。重新讀取，下一次確認才會顯示現在的名字。
                 pet = reloadPet(ownerId, pet);
             }
         }
@@ -239,7 +240,7 @@ public class MainView {
         System.out.println("❌ 資料庫操作失敗。請確認 PostgreSQL 仍在執行，並已依序執行 sql/schema.sql 和 sql/init.sql。");
     }
 
-    /** 保留原始輸入，密碼與刪除確認會比對完整內容。 */
+    /** 這裡先保留整行。選單編號可以去掉前後空白，玩家自己設定的密碼則要照原樣比對。 */
     private String readLine(String prompt) {
         System.out.print(prompt);
         if (scanner.hasNextLine()) {

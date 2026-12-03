@@ -46,7 +46,7 @@ public class UserDAO {
         }
     }
 
-    /** 只有密碼仍是驗證時讀到的值，才覆寫舊雜湊。 */
+    /** 兩個視窗可能同時登入。把舊雜湊也放進 WHERE，第二個視窗就不會蓋掉第一個剛存好的結果。 */
     public boolean updatePasswordHash(int userId, String oldHash, String newHash) {
         String sql = "UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?";
 

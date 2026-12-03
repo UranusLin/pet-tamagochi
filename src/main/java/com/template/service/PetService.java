@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Random;
 
 public final class PetService {
-    /** 已提交的狀態，以及這次操作發生的事件。 */
+    /** 交易成功後，選單才會拿到這次的寵物狀態和提示文字。 */
     public record Result(Pet pet, String message) {}
 
     private enum Action { REFRESH, FEED, BATHE, PLAY }
@@ -23,6 +23,7 @@ public final class PetService {
         this(Clock.systemDefaultZone(), new Random());
     }
 
+    // 測試時可以指定「現在幾點」和抽籤結果。驗證離線一天的效果，就不用真的等一天。
     public PetService(Clock clock, Random random) {
         this.clock = clock;
         this.random = random;
@@ -43,7 +44,7 @@ public final class PetService {
         return PetDAO.inTransaction(pets -> pets.findLatest(ownerId, false));
     }
 
-    /** 優先回傳目前的寵物；只有離家紀錄時回傳最近一隻。 */
+    /** 先找玩家正在養的寵物。如果都離家了，選單還是能顯示最近那隻的紀錄。 */
     public Pet getLatestPet(int ownerId) {
         return PetDAO.inTransaction(pets -> pets.findLatest(ownerId, true));
     }
@@ -101,7 +102,7 @@ public final class PetService {
                 pets.log(petId, "SYSTEM_DECAY", offline, now);
             }
 
-            // 離線期間若已離家，仍需提交這次離線結算，並告知玩家照顧未執行。
+            // 如果這次結算才發現牠已經離家，到這裡就要停。存下離家紀錄後，不會再多記一次餵食。
             if (action == Action.REFRESH || (pet.isRunaway() && !offline.isEmpty())) {
                 if (!offline.isEmpty()) pets.save(pet);
                 return new Result(pet, offline);
@@ -137,8 +138,10 @@ public final class PetService {
     }
 
     private PetSpecies chooseSpecies(PetSpeciesDAO species) throws SQLException {
+        // 先抽稀有度，再從同一級裡挑一種。往後就算多加十種普通寵物，抽到傳說的機率還是一樣。
         String rarity = rollRarity(random);
         List<PetSpecies> pool = species.findByRarity(rarity);
+        // 上課自己換物種資料時，若忘了放稀有或傳說物種，還能從普通池孵出一隻。
         if (pool.isEmpty() && !"COMMON".equals(rarity)) pool = species.findByRarity("COMMON");
         if (pool.isEmpty()) throw new IllegalStateException("沒有可孵化的物種，請先匯入物種資料。");
         return pool.get(random.nextInt(pool.size()));

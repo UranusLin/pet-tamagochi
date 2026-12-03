@@ -96,7 +96,7 @@ class PetIT extends PostgresFixture {
         pets.feed(owner, id);
         execute("UPDATE pets SET hunger = 20, mood = 40, last_interact_at = '2026-12-01 07:00' WHERE id = " + id);
         String before = snapshot(id);
-        // Existing HATCH is valid. SYSTEM_DECAY may be inserted before FEED fails.
+        // 刻意讓餵食紀錄寫不進去。失敗後再查一次，飽食度和先寫進去的離線紀錄都要回到餵食前的樣子。
         execute("ALTER TABLE interaction_logs ADD CONSTRAINT fixture_reject_feed CHECK (action <> 'FEED')");
         assertThrows(DataAccessException.class, () -> pets.feed(owner, id));
         assertEquals(before, snapshot(id));
@@ -166,7 +166,7 @@ class PetIT extends PostgresFixture {
                 hatchingPid = row.getInt(1);
             }
             var feeding = worker.submit(() -> pets.feed(owner, id).pet());
-            // 等第二個連線真的被第一個擋住，再放行，才能驗到這個先後順序。
+            // 先確認餵食真的在等孵化那筆交易，再讓孵化完成。這樣測到的就是兩個視窗剛好撞在一起的情況。
             String blocked = "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE "
                     + hatchingPid + " = ANY(pg_blocking_pids(pid)))";
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);

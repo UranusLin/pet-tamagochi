@@ -37,7 +37,7 @@ public class AccountService {
             return PasswordHash.matches(password, storedHash) ? credentials.user() : null;
         }
 
-        // 舊版輸入一律去除前後空白，以當年的密碼升級，保留使用者原本的憑證。
+        // 舊版選單會去掉密碼前後的空白。升級舊帳號時也要照當時的方式比對，原本的密碼才登得進來。
         String legacyPassword = password.trim();
         if (!PasswordHash.matchesLegacy(legacyPassword, storedHash)) {
             return null;
@@ -47,7 +47,7 @@ public class AccountService {
             return credentials.user();
         }
 
-        // 另一個登入可能已經完成升級，重新驗證目前儲存的密碼。
+        // 如果另一個視窗先換好了雜湊，就再讀一次，用資料庫裡的新值驗證。
         Credentials updated = userDAO.findCredentials(name);
         if (updated != null && updated.user().getId() == credentials.user().getId()
                 && PasswordHash.matches(legacyPassword, updated.passwordHash())) {

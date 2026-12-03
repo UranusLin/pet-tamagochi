@@ -4,7 +4,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Random;
 
-/** 一隻寵物的狀態。只有領域操作可以改變數值和階段。 */
+/** 餵食、洗澡和陪玩都從這裡改數值。這樣選單就算換了，寵物還是照同一套規則長大。 */
 public final class Pet {
     private enum Stage { EGG, BABY, CHILD, ADULT, RUNAWAY }
 
@@ -12,6 +12,7 @@ public final class Pet {
     private final int id;
     private final int ownerId;
     private final LocalDateTime createdAt;
+    // 剛領到蛋時還不知道會孵出什麼，這時 species 是 null。
     private PetSpecies species;
     private String name;
     private Stage stage;
@@ -46,7 +47,7 @@ public final class Pet {
         name = validateName(rawName);
     }
 
-    /** 舊名字若為空白或含控制字元，以識別碼顯示，讓玩家也能重打它來確認刪除。 */
+    /** 舊版可以把名字留白。遇到這種名字或打不出來的控制字元，畫面改用編號，玩家才有辦法確認刪除。 */
     public String displayName() {
         if (name.isBlank() || name.codePoints().anyMatch(Character::isISOControl)) return "#" + id;
         return name;
@@ -78,7 +79,7 @@ public final class Pet {
         finishCare(now);
     }
 
-    /** 一次照顧最多成長一階，孵化本身不觸發成長。 */
+    /** 一次照顧只升一階。即使兩項都滿分，寶寶這次也只會長成幼體。 */
     private void finishCare(LocalDateTime now) {
         lastInteractAt = now;
         if (stage == Stage.BABY && hunger >= 90 && mood >= 90) {
@@ -89,8 +90,7 @@ public final class Pet {
     }
 
     /**
-     * 每滿一小時抽一次事件。長期離線最多模擬前七天，餘下的完整小時一併結算；
-     * 不足一小時的部分留到下次。兩項數值歸零時，離家是不可逆的。
+     * 離開幾小時，就抽幾次事件。有人整學期沒開程式時，只算前七天的事件，讓登入畫面能馬上出來。
      */
     public String applyOfflineDecay(LocalDateTime now, Random random) {
         long hours = Duration.between(lastInteractAt, now).toHours();
@@ -114,6 +114,7 @@ public final class Pet {
             simulated++;
             if (hunger == 0 && mood == 0) stage = Stage.RUNAWAY;
         }
+        // 假設 10:30 離開，12:10 回來，這次只算到 11:30。剩下的 40 分鐘留到下次結算。
         lastInteractAt = lastInteractAt.plusHours(hours);
         String message = String.format("離線 %d 小時，模擬 %d 小時。找到食物 %d 次，感到不安 %d 次。",
                 hours, simulated, foodEvents, lonelyEvents);

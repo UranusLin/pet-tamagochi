@@ -1,5 +1,6 @@
--- 可重跑。保留舊版本已存在的物種 ID 與寵物外鍵。
+-- 這份檔案上課可以重跑。已經出現過的物種沿用原本的編號，學生先前孵出的寵物才找得到牠的物種。
 BEGIN;
+-- 如果兩個人同時匯入，讓後來的人等一下再檢查，才不會兩邊都新增同一個物種。
 LOCK TABLE pet_species IN SHARE ROW EXCLUSIVE MODE;
 
 INSERT INTO pet_species (name, icon, rarity)

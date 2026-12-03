@@ -27,15 +27,16 @@ public final class PetDAO {
 
     public PetSpeciesDAO species() { return species; }
 
+    // Service 把一次操作需要的步驟交進來，這幾步就能共用同一條連線。
     @FunctionalInterface
     public interface Transaction<T> {
         T execute(PetDAO pets) throws SQLException;
     }
 
-    /** Service 在同一個交易中讀取並鎖定寵物，完成狀態與紀錄的寫入後才提交。 */
+    /** 以餵食為例，更新飽食度和新增餵食紀錄得一起成功。中途出錯就把這次的修改全部還原。 */
     public static <T> T inTransaction(Transaction<T> work) {
         try (Connection connection = DatabaseConfig.getConnection()) {
-            // 取鎖後的下一次查詢必須看得到前一個視窗剛提交的資料。
+            // 等另一個視窗操作完，下一次查詢就能讀到它剛存好的資料。
             connection.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
             connection.setAutoCommit(false);
             try {
@@ -55,7 +56,7 @@ public final class PetDAO {
         }
     }
 
-    /** 還沒有寵物可鎖時，以飼主資料列同步同一帳號的領蛋請求。 */
+    /** 第一次領蛋，資料庫裡還沒有寵物可以鎖。我在這裡鎖飼主，兩個視窗同時領蛋時就得排隊。 */
     public boolean lockOwner(int ownerId) throws SQLException {
         try (PreparedStatement ps = connection.prepareStatement("SELECT id FROM users WHERE id = ? FOR UPDATE")) {
             ps.setInt(1, ownerId);
@@ -103,7 +104,7 @@ public final class PetDAO {
                 if (!rs.next()) return null;
             }
         }
-        // 等到上一個視窗孵化並提交後，以新查詢取得其物種和最新狀態。
+        // 分兩次查是有原因的。等鎖的這段時間，另一個視窗可能已經把蛋孵出來了，拿到鎖後再查一次才知道是哪個物種。
         try (PreparedStatement ps = connection.prepareStatement(SELECT_PET + "WHERE p.id = ?")) {
             ps.setInt(1, petId);
             try (ResultSet rs = ps.executeQuery()) {

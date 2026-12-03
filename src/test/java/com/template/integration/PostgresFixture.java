@@ -25,7 +25,7 @@ abstract class PostgresFixture {
             throw new IllegalStateException("Set PET_DB_URL, PET_DB_USER and PET_DB_PASSWORD for PostgreSQL integration tests.");
         }
         previousUrl = System.getProperty("pet.db.url");
-        // This identifier is entirely test-generated, and only this schema is removed.
+        // 每個測試都建自己的 schema，結束時只清掉這一個，課堂上養的寵物會留在原處。
         String newSchema = "pet_it_" + UUID.randomUUID().toString().replace("-", "");
         try (Connection db = connect(baseUrl); Statement sql = db.createStatement()) {
             sql.execute("CREATE SCHEMA " + newSchema);
