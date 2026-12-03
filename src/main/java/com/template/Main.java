@@ -29,6 +29,7 @@ public class Main {
         } catch (SQLException e) {
             System.out.println(" ❌ 失敗！");
             String state = String.valueOf(e.getSQLState());
+            System.out.printf("這次的連線目標是 %s（SQLState %s）。%n", DatabaseConfig.connectionTarget(), state);
             switch (state) {
                 case "08004", "28P01", "28000" -> System.out.println(
                         "PostgreSQL 拒絕登入。請檢查 PET_DB_USER，以及 PET_DB_PASSWORD 或 .pgpass 裡的密碼。");
