@@ -2,88 +2,80 @@ package com.template.dao;
 
 import com.template.config.DatabaseConfig;
 import com.template.model.User;
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 
-/**
- * 使用者 DAO — 註冊、登入、查詢
- *
- * 📝 DAO 的職責：
- *    - 只負責「資料庫存取」（SQL 操作）
- *    - 不做業務邏輯判斷（那是 Service 的工作）
- *    - 每個 public 方法對應一種 SQL 操作
- */
+/** 只讀寫使用者資料，密碼驗證由 AccountService 負責。 */
 public class UserDAO {
 
-    /**
-     * 註冊新使用者
-     * @return 新使用者的 ID，失敗回傳 -1
-     */
-    public int register(String username, String passwordHash) {
-        String sql = "INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'USER') RETURNING id";
+    public record Credentials(User user, String passwordHash) {}
 
-        try (Connection conn = DatabaseConfig.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+    /** 同一個帳號同時註冊時，只有第一筆 INSERT 會成功。 */
+    public boolean register(String username, String passwordHash) {
+        String sql = """
+                INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'USER')
+                ON CONFLICT (username) DO NOTHING
+                """;
 
-            ps.setString(1, username);
-            ps.setString(2, passwordHash);
-
-            ResultSet rs = ps.executeQuery();
-            if (rs.next()) {
-                return rs.getInt("id");
-            }
+        try (Connection connection = DatabaseConfig.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, username);
+            statement.setString(2, passwordHash);
+            return statement.executeUpdate() == 1;
         } catch (SQLException e) {
-            // 帳號重複時 PostgreSQL 會拋出 unique violation
-            if (e.getMessage().contains("duplicate key")) {
-                System.out.println("❌ 帳號已存在！");
-            } else {
-                System.err.println("❌ 註冊失敗: " + e.getMessage());
-            }
+            throw new DataAccessException("無法註冊帳號", e);
         }
-        return -1;
     }
 
-    /**
-     * 登入驗證
-     * @return 驗證成功回傳 User，失敗回傳 null
-     */
-    public User login(String username, String passwordHash) {
-        String sql = "SELECT id, username, role FROM users WHERE username = ? AND password_hash = ?";
+    public Credentials findCredentials(String username) {
+        String sql = "SELECT id, username, role, password_hash FROM users WHERE username = ?";
 
-        try (Connection conn = DatabaseConfig.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setString(1, username);
-            ps.setString(2, passwordHash);
-
-            ResultSet rs = ps.executeQuery();
-            if (rs.next()) {
-                return new User(
-                    rs.getInt("id"),
-                    rs.getString("username"),
-                    rs.getString("role")
-                );
+        try (Connection connection = DatabaseConfig.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, username);
+            try (ResultSet result = statement.executeQuery()) {
+                if (result.next()) {
+                    return new Credentials(readUser(result), result.getString("password_hash"));
+                }
+                return null;
             }
         } catch (SQLException e) {
-            System.err.println("❌ 登入查詢失敗: " + e.getMessage());
+            throw new DataAccessException("無法查詢登入資料", e);
         }
-        return null;
     }
 
-    /** 依 ID 查詢使用者 */
+    /** 只有密碼仍是驗證時讀到的值，才覆寫舊雜湊。 */
+    public boolean updatePasswordHash(int userId, String oldHash, String newHash) {
+        String sql = "UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?";
+
+        try (Connection connection = DatabaseConfig.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, newHash);
+            statement.setInt(2, userId);
+            statement.setString(3, oldHash);
+            return statement.executeUpdate() == 1;
+        } catch (SQLException e) {
+            throw new DataAccessException("無法更新密碼雜湊", e);
+        }
+    }
+
     public User findById(int id) {
         String sql = "SELECT id, username, role FROM users WHERE id = ?";
 
-        try (Connection conn = DatabaseConfig.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, id);
-            ResultSet rs = ps.executeQuery();
-            if (rs.next()) {
-                return new User(rs.getInt("id"), rs.getString("username"), rs.getString("role"));
+        try (Connection connection = DatabaseConfig.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, id);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? readUser(result) : null;
             }
         } catch (SQLException e) {
-            System.err.println("❌ 查詢使用者失敗: " + e.getMessage());
+            throw new DataAccessException("無法查詢使用者", e);
         }
-        return null;
+    }
+
+    private User readUser(ResultSet result) throws SQLException {
+        return new User(result.getInt("id"), result.getString("username"), result.getString("role"));
     }
 }

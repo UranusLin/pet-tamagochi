@@ -1,190 +1,253 @@
 package com.template.view;
 
-import com.template.dao.UserDAO;
+import com.template.dao.DataAccessException;
+import com.template.model.InteractionLog;
 import com.template.model.Pet;
 import com.template.model.PetSpecies;
 import com.template.model.User;
+import com.template.service.AccountService;
 import com.template.service.PetService;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Scanner;
 
-/**
- * 主畫面 — CLI 選單與使用者互動
- *
- * 📝 View 的職責：
- *    - 顯示選單（System.out.println）
- *    - 接收輸入（Scanner）
- *    - 呼叫 Service 處理業務邏輯
- *    - 顯示結果
- *
- * 📝 View 不直接碰 SQL 或 DAO！
- */
+/** 負責顯示選單、讀取輸入，以及呈現服務層的結果。 */
 public class MainView {
+    private static final DateTimeFormatter LOG_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final Scanner scanner;
-    private final UserDAO userDAO = new UserDAO();
-    private final PetService petService = new PetService();
-    private User currentUser;
-    private Pet currentPet;
+    private final AccountService accounts = new AccountService();
+    private final PetService pets = new PetService();
+    private boolean inputEnded;
 
     public MainView(Scanner scanner) {
         this.scanner = scanner;
     }
 
-    // ==================== 啟動 ====================
-
-    /** 應用程式入口 */
     public void start() {
-        printBanner();
-
-        // 登入/註冊迴圈
-        while (currentUser == null) {
-            System.out.println("\n[1] 登入  [2] 註冊  [0] 離開");
-            System.out.print("> ");
-            switch (readLine()) {
-                case "1" -> login();
-                case "2" -> register();
-                case "0" -> { System.out.println("👋 再見！"); return; }
-                default -> System.out.println("❌ 無效選項");
-            }
-        }
-
-        loadOrCreatePet();
-        petMenu();
-    }
-
-    // ==================== 登入/註冊 ====================
-
-    private void login() {
-        System.out.print("帳號: ");
-        String username = readLine();
-        System.out.print("密碼: ");
-        String password = readLine();
-
-        // 簡易密碼 hash（教學用，正式環境請用 BCrypt）
-        String hash = Integer.toHexString(password.hashCode());
-
-        currentUser = userDAO.login(username, hash);
-        if (currentUser == null) {
-            System.out.println("❌ 帳號或密碼錯誤！");
-        } else {
-            System.out.println("✅ 歡迎回來，" + currentUser.getUsername() + "！");
-        }
-    }
-
-    private void register() {
-        System.out.print("帳號（3~30 字元）: ");
-        String username = readLine();
-        if (username.length() < 3 || username.length() > 30) {
-            System.out.println("❌ 帳號長度必須在 3~30 字元之間");
-            return;
-        }
-        System.out.print("密碼: ");
-        String password = readLine();
-        if (password.length() < 4) {
-            System.out.println("❌ 密碼至少 4 個字元");
-            return;
-        }
-
-        String hash = Integer.toHexString(password.hashCode());
-        int id = userDAO.register(username, hash);
-        if (id > 0) {
-            System.out.println("✅ 註冊成功！請重新登入。");
-        }
-    }
-
-    // ==================== 寵物 ====================
-
-    /** 登入後載入寵物；沒有的話先走建蛋流程 */
-    private void loadOrCreatePet() {
-        currentPet = petService.getActivePet(currentUser.getId());
-
-        if (currentPet == null) {
-            System.out.println("\n🥚 你還沒有寵物，先孵一顆蛋吧！");
-            System.out.print("幫你的蛋取名字: ");
-            String name = readLine();
-            currentPet = petService.createEgg(currentUser.getId(), name);
-            System.out.println("✅ " + name + " 誕生了，是一顆神秘的蛋！");
-            return;
-        }
-
-        // 核心教學重點：根據離線時間計算狀態變化
-        List<String> events = petService.applyOfflineDecay(currentPet);
-        if (!events.isEmpty()) {
-            System.out.println("\n── 離開期間發生的事 ──");
-            events.forEach(System.out::println);
-        }
-
-        if (currentPet.isRunaway()) {
-            System.out.println("\n💔 " + currentPet.getName() + " 已經離家出走了...");
-        }
-    }
-
-    private void petMenu() {
-        while (true) {
-            if (currentPet.isRunaway()) {
-                System.out.println("\n寵物已經離開了，無法再互動。");
-                System.out.println("[0] 🚪 登出");
-            } else {
-                System.out.println("\n═══════════ " + currentPet.getName() + " ═══════════");
-                System.out.println(currentPet.statusBar());
-                System.out.println(currentPet.isEgg()
-                        ? "[1] 🍼 餵食（孵化！）"
-                        : "[1] 🍖 餵食  [2] 🛁 洗澡  [3] 🎾 陪玩");
-                System.out.println("[0] 🚪 登出");
-            }
-            System.out.print("> ");
-
-            String choice = readLine();
-            if ("0".equals(choice)) {
-                System.out.println("👋 已登出");
-                currentUser = null;
-                currentPet = null;
-                return;
-            }
-            if (currentPet.isRunaway()) {
-                System.out.println("❌ 無效選項");
-                continue;
-            }
-
-            switch (choice) {
-                case "1" -> doFeed();
-                case "2" -> doBathe();
-                case "3" -> doPlay();
-                default -> System.out.println("❌ 無效選項");
-            }
-        }
-    }
-
-    private void doFeed() {
-        PetSpecies hatched = petService.feed(currentPet);
-        if (hatched != null) {
-            System.out.println("\n✨ 蛋孵化了！恭喜獲得 " + hatched + "（" + hatched.getRarity() + "）！");
-        } else {
-            System.out.println("✅ 餵食完成！" + currentPet.statusBar());
-        }
-    }
-
-    private void doBathe() {
-        petService.bathe(currentPet);
-        System.out.println("✅ 洗香香完成！" + currentPet.statusBar());
-    }
-
-    private void doPlay() {
-        petService.play(currentPet);
-        System.out.println("✅ 玩耍完成！" + currentPet.statusBar());
-    }
-
-    // ==================== 工具方法 ====================
-
-    private void printBanner() {
         System.out.println("╔════════════════════════════════════════╗");
         System.out.println("║        🥚 像素寵物 Pet Tamagochi 🥚     ║");
         System.out.println("╚════════════════════════════════════════╝");
+
+        while (!inputEnded) {
+            System.out.println("\n[1] 登入  [2] 註冊  [0] 離開");
+            String choice = readLine("> ");
+            if (choice == null) {
+                return;
+            }
+
+            try {
+                switch (choice.trim()) {
+                    case "1" -> enterSession();
+                    case "2" -> register();
+                    case "0" -> {
+                        System.out.println("👋 再見！");
+                        return;
+                    }
+                    default -> System.out.println("❌ 無效選項");
+                }
+            } catch (DataAccessException e) {
+                printDatabaseError();
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                System.out.println("❌ " + e.getMessage());
+            }
+        }
     }
 
-    /** 讀取一行輸入（去除前後空白） */
-    private String readLine() {
-        return scanner.nextLine().trim();
+    private void enterSession() {
+        String username = readLine("帳號：");
+        if (username == null) {
+            return;
+        }
+        String password = readLine("密碼：");
+        if (password == null) {
+            return;
+        }
+
+        User user = accounts.login(username, password);
+        if (user == null) {
+            System.out.println("❌ 帳號或密碼錯誤！");
+            return;
+        }
+
+        System.out.println("✅ 歡迎回來，" + user.getUsername() + "！");
+        Pet pet = pets.getLatestPet(user.getId());
+        if (pet != null && !pet.isRunaway()) {
+            pet = showResult(pets.refresh(user.getId(), pet.getId()));
+        }
+        petMenu(user.getId(), pet);
+    }
+
+    private void register() {
+        String username = readLine("帳號（3～30 個字元）：");
+        if (username == null) {
+            return;
+        }
+        String password = readLine("密碼（至少 4 個字元）：");
+        if (password == null) {
+            return;
+        }
+
+        if (accounts.register(username, password)) {
+            System.out.println("✅ 註冊成功！請重新登入。");
+        } else {
+            System.out.println("❌ 帳號已存在！");
+        }
+    }
+
+    private void petMenu(int ownerId, Pet pet) {
+        while (!inputEnded) {
+            printPetMenu(pet);
+            String input = readLine("> ");
+            if (input == null) {
+                return;
+            }
+            String choice = input.trim();
+            if ("0".equals(choice)) {
+                System.out.println("👋 已登出");
+                return;
+            }
+
+            try {
+                pet = handlePetChoice(ownerId, pet, choice);
+            } catch (DataAccessException e) {
+                printDatabaseError();
+            } catch (IllegalArgumentException e) {
+                System.out.println("❌ " + e.getMessage());
+            } catch (IllegalStateException e) {
+                System.out.println("❌ " + e.getMessage());
+                pet = reloadPet(ownerId, pet);
+            }
+        }
+    }
+
+    private void printPetMenu(Pet pet) {
+        if (pet == null) {
+            System.out.println("\n你還沒有寵物。");
+            System.out.println("[7] 🥚 建立新蛋  [0] 🚪 登出");
+            return;
+        }
+
+        System.out.println("\n═══════════ " + pet.getName() + " ═══════════");
+        PetSpecies species = pet.getSpecies();
+        if (species != null) {
+            System.out.println(species + "（" + species.getRarity() + "）");
+        }
+        System.out.printf("🍖 飽食度 %d/100   😊 心情 %d/100   🏷️ 階段 %s%n",
+                pet.getHunger(), pet.getMood(), pet.getStage());
+        if (pet.isRunaway()) {
+            System.out.println("💔 寵物已經離家出走了。");
+            System.out.println("[7] 🥚 建立新蛋");
+        } else {
+            System.out.println(pet.isEgg()
+                    ? "[1] 🍼 餵食（孵化）  [4] ✏️ 改名"
+                    : "[1] 🍖 餵食  [2] 🛁 洗澡  [3] 🎾 陪玩  [4] ✏️ 改名");
+        }
+        System.out.println("[5] 🗑️ 刪除寵物  [6] 📖 互動紀錄  [0] 🚪 登出");
+    }
+
+    private Pet handlePetChoice(int ownerId, Pet pet, String choice) {
+        if ("7".equals(choice) && (pet == null || pet.isRunaway())) {
+            return createEgg(ownerId, pet);
+        }
+        if (pet == null) {
+            System.out.println("❌ 無效選項");
+            return null;
+        }
+
+        return switch (choice) {
+            case "1" -> showResult(pets.feed(ownerId, pet.getId()));
+            case "2" -> showResult(pets.bathe(ownerId, pet.getId()));
+            case "3" -> showResult(pets.play(ownerId, pet.getId()));
+            case "4" -> renamePet(ownerId, pet);
+            case "5" -> deletePet(ownerId, pet);
+            case "6" -> {
+                showHistory(ownerId, pet.getId());
+                yield pet;
+            }
+            default -> {
+                System.out.println("❌ 無效選項");
+                yield pet;
+            }
+        };
+    }
+
+    private Pet createEgg(int ownerId, Pet currentPet) {
+        String name = readLine("幫你的蛋取名字（1～50 個字元）：");
+        if (name == null) {
+            return currentPet;
+        }
+        Pet created = pets.createEgg(ownerId, name);
+        System.out.println("✅ " + created.getName() + " 誕生了，是一顆神秘的蛋！");
+        return created;
+    }
+
+    private Pet renamePet(int ownerId, Pet pet) {
+        String name = readLine("寵物的新名字（1～50 個字元）：");
+        if (name == null) {
+            return pet;
+        }
+        Pet renamed = pets.renamePet(ownerId, pet.getId(), name);
+        System.out.println("✅ 寵物已改名為「" + renamed.getName() + "」。");
+        return renamed;
+    }
+
+    private Pet deletePet(int ownerId, Pet pet) {
+        System.out.println("刪除寵物也會清除牠的互動紀錄。");
+        String confirmation = readLine("輸入「" + pet.getName() + "」確認刪除，直接按 Enter 取消：");
+        if (confirmation == null) {
+            return pet;
+        }
+        if (confirmation.isEmpty()) {
+            System.out.println("已取消刪除。");
+            return pet;
+        }
+
+        pets.deletePet(ownerId, pet.getId(), confirmation);
+        System.out.println("✅ 已刪除寵物「" + pet.getName() + "」。");
+        return reloadPet(ownerId, null);
+    }
+
+    private Pet reloadPet(int ownerId, Pet fallback) {
+        try {
+            return pets.getLatestPet(ownerId);
+        } catch (DataAccessException e) {
+            printDatabaseError();
+            return fallback;
+        }
+    }
+
+    private Pet showResult(PetService.Result result) {
+        if (!result.message().isEmpty()) {
+            System.out.println(result.message());
+        }
+        return result.pet();
+    }
+
+    private void showHistory(int ownerId, int petId) {
+        List<InteractionLog> history = pets.recentHistory(ownerId, petId);
+        System.out.println("\n── 互動紀錄 ──");
+        if (history.isEmpty()) {
+            System.out.println("目前還沒有互動紀錄。");
+        }
+        for (InteractionLog entry : history) {
+            String time = entry.createdAt() == null ? "時間未記錄" : entry.createdAt().format(LOG_TIME);
+            String note = entry.note() == null || entry.note().isBlank() ? "" : "　" + entry.note();
+            System.out.println(time + "　" + entry.label() + note);
+        }
+    }
+
+    private void printDatabaseError() {
+        System.out.println("❌ 資料庫操作失敗。請確認 PostgreSQL 仍在執行，並已依序執行 sql/schema.sql 和 sql/init.sql。");
+    }
+
+    /** 保留原始輸入，密碼與刪除確認會比對完整內容。 */
+    private String readLine(String prompt) {
+        System.out.print(prompt);
+        if (scanner.hasNextLine()) {
+            return scanner.nextLine();
+        }
+        inputEnded = true;
+        return null;
     }
 }

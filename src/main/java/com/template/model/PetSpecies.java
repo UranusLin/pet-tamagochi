@@ -1,15 +1,11 @@
 package com.template.model;
 
-/**
- * 寵物物種（孵化池）
- *
- * 📝 對應資料表：pet_species
- */
-public class PetSpecies {
-    private int id;
-    private String name;
-    private String icon;
-    private String rarity;   // COMMON / RARE / LEGENDARY
+/** 孵化時依稀有度選出的物種，讀取後不再修改。 */
+public final class PetSpecies {
+    private final int id;
+    private final String name;
+    private final String icon;
+    private final String rarity;
 
     public PetSpecies(int id, String name, String icon, String rarity) {
         this.id = id;
@@ -20,7 +16,7 @@ public class PetSpecies {
 
     @Override
     public String toString() {
-        return icon + " " + name;
+        return icon == null || icon.isBlank() ? name : icon + " " + name;
     }
 
     public int getId() { return id; }

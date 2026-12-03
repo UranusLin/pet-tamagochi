@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS interaction_logs (
 
 -- 依飼主查寵物、依寵物查最近紀錄，是選單最常用的兩條讀取路徑。
 CREATE INDEX IF NOT EXISTS pets_owner_id_id_idx ON pets (owner_id, id DESC);
-CREATE INDEX IF NOT EXISTS interaction_logs_pet_id_id_idx ON interaction_logs (pet_id, id DESC);
+CREATE INDEX IF NOT EXISTS interaction_logs_pet_time_idx
+    ON interaction_logs (pet_id, created_at DESC NULLS LAST, id DESC);
 
 COMMIT;
