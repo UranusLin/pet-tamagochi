@@ -60,7 +60,7 @@ public final class PetService {
     public void deletePet(int ownerId, int petId, String confirmationName) {
         PetDAO.inTransaction(pets -> {
             Pet pet = lockOwnedPet(pets, ownerId, petId);
-            if (!pet.getName().equals(confirmationName)) {
+            if (!pet.displayName().equals(confirmationName)) {
                 throw new IllegalArgumentException("名字與目前的寵物不符，已取消刪除。");
             }
             pets.delete(pet);

@@ -35,6 +35,8 @@ public final class PetDAO {
     /** Service 在同一個交易中讀取並鎖定寵物，完成狀態與紀錄的寫入後才提交。 */
     public static <T> T inTransaction(Transaction<T> work) {
         try (Connection connection = DatabaseConfig.getConnection()) {
+            // 取鎖後的下一次查詢必須看得到前一個視窗剛提交的資料。
+            connection.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
             connection.setAutoCommit(false);
             try {
                 T result = work.execute(new PetDAO(connection));
@@ -93,12 +95,20 @@ public final class PetDAO {
     }
 
     public Pet lockPet(int ownerId, int petId) throws SQLException {
-        String sql = SELECT_PET + "WHERE p.owner_id = ? AND p.id = ? FOR UPDATE OF p";
-        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+        String lock = "SELECT id FROM pets WHERE owner_id = ? AND id = ? FOR UPDATE";
+        try (PreparedStatement ps = connection.prepareStatement(lock)) {
             ps.setInt(1, ownerId);
             ps.setInt(2, petId);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? mapPet(rs) : null;
+                if (!rs.next()) return null;
+            }
+        }
+        // 等到上一個視窗孵化並提交後，以新查詢取得其物種和最新狀態。
+        try (PreparedStatement ps = connection.prepareStatement(SELECT_PET + "WHERE p.id = ?")) {
+            ps.setInt(1, petId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) throw new SQLException("無法讀取已鎖定的寵物。");
+                return mapPet(rs);
             }
         }
     }

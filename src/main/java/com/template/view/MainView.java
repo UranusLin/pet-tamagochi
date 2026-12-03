@@ -112,9 +112,7 @@ public class MainView {
                 pet = handlePetChoice(ownerId, pet, choice);
             } catch (DataAccessException e) {
                 printDatabaseError();
-            } catch (IllegalArgumentException e) {
-                System.out.println("❌ " + e.getMessage());
-            } catch (IllegalStateException e) {
+            } catch (IllegalArgumentException | IllegalStateException e) {
                 System.out.println("❌ " + e.getMessage());
                 pet = reloadPet(ownerId, pet);
             }
@@ -128,7 +126,7 @@ public class MainView {
             return;
         }
 
-        System.out.println("\n═══════════ " + pet.getName() + " ═══════════");
+        System.out.println("\n═══════════ " + pet.displayName() + " ═══════════");
         PetSpecies species = pet.getSpecies();
         if (species != null) {
             System.out.println(species + "（" + species.getRarity() + "）");
@@ -194,7 +192,7 @@ public class MainView {
 
     private Pet deletePet(int ownerId, Pet pet) {
         System.out.println("刪除寵物也會清除牠的互動紀錄。");
-        String confirmation = readLine("輸入「" + pet.getName() + "」確認刪除，直接按 Enter 取消：");
+        String confirmation = readLine("輸入「" + pet.displayName() + "」確認刪除，直接按 Enter 取消：");
         if (confirmation == null) {
             return pet;
         }
@@ -204,7 +202,7 @@ public class MainView {
         }
 
         pets.deletePet(ownerId, pet.getId(), confirmation);
-        System.out.println("✅ 已刪除寵物「" + pet.getName() + "」。");
+        System.out.println("✅ 已刪除寵物「" + pet.displayName() + "」。");
         return reloadPet(ownerId, null);
     }
 

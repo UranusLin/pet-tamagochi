@@ -37,6 +37,18 @@ class TerminalIT extends PostgresFixture {
     }
 
     @Test
+    void legacyUnnamedRunawayCanBeDeletedOnlyWithItsDisplayedId() throws Exception {
+        run("2", "legacy", "classroom", "0");
+        execute("INSERT INTO pets (owner_id, name, stage) SELECT id, '', 'RUNAWAY' FROM users");
+        String token = "#" + scalar("SELECT id FROM pets");
+        String canceled = run("1", "legacy", "classroom", "5", "", "0", "0");
+        assertTrue(canceled.contains("輸入「" + token + "」"), canceled);
+        assertEquals("1", scalar("SELECT count(*) FROM pets"));
+        run("1", "legacy", "classroom", "5", token, "0", "0");
+        assertEquals("0", scalar("SELECT count(*) FROM pets"));
+    }
+
+    @Test
     void eofAtNestedPromptsExitsCleanlyWithoutPartialWrites() throws Exception {
         run();
         run("2", "abandoned");

@@ -3,6 +3,8 @@ package com.template.integration;
 import com.template.dao.DataAccessException;
 import com.template.model.Pet;
 import com.template.service.PetService;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -147,6 +149,38 @@ class PetIT extends PostgresFixture {
                 + id + ", 'PLAY', n::text, TIMESTAMP '2026-12-01' FROM generate_series(1, 12) n");
         assertEquals(List.of("12", "11", "10", "9", "8", "7", "6", "5", "4", "3"),
                 pets.recentHistory(owner, id).stream().map(log -> log.note()).toList());
+    }
+
+    @Test
+    void feedWaitingForHatchReadsTheCommittedSpecies() throws Exception {
+        int owner = owner("demo");
+        int id = pets.createEgg(owner, "等孵化").getId();
+        int speciesId = Integer.parseInt(scalar("SELECT id FROM pet_species WHERE name = '圓陸鯊'"));
+        var worker = Executors.newSingleThreadExecutor();
+        try (Connection hatching = openTestConnection(); Statement sql = hatching.createStatement()) {
+            hatching.setAutoCommit(false);
+            sql.executeUpdate("UPDATE pets SET stage = 'BABY', species_id = " + speciesId + " WHERE id = " + id);
+            int hatchingPid;
+            try (var row = sql.executeQuery("SELECT pg_backend_pid()")) {
+                row.next();
+                hatchingPid = row.getInt(1);
+            }
+            var feeding = worker.submit(() -> pets.feed(owner, id).pet());
+            // 等第二個連線真的被第一個擋住，再放行，才能驗到這個先後順序。
+            String blocked = "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE "
+                    + hatchingPid + " = ANY(pg_blocking_pids(pid)))";
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (!"t".equals(scalar(blocked))) {
+                assertTrue(System.nanoTime() < deadline, "餵食交易沒有進入等待狀態");
+                Thread.sleep(20);
+            }
+            hatching.commit();
+            Pet fed = feeding.get(10, TimeUnit.SECONDS);
+            assertEquals(100, fed.getHunger());
+            assertEquals("圓陸鯊", fed.getSpecies().getName());
+        } finally {
+            worker.shutdownNow();
+        }
     }
 
     @Test

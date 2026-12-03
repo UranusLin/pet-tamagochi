@@ -46,6 +46,12 @@ public final class Pet {
         name = validateName(rawName);
     }
 
+    /** 舊名字若為空白或含控制字元，以識別碼顯示，讓玩家也能重打它來確認刪除。 */
+    public String displayName() {
+        if (name.isBlank() || name.codePoints().anyMatch(Character::isISOControl)) return "#" + id;
+        return name;
+    }
+
     public void hatch(PetSpecies chosen, LocalDateTime now) {
         if (!isEgg()) throw new IllegalStateException("只有蛋可以孵化。");
         if (chosen == null) throw new IllegalArgumentException("孵化需要一個物種。");
@@ -111,7 +117,7 @@ public final class Pet {
         lastInteractAt = lastInteractAt.plusHours(hours);
         String message = String.format("離線 %d 小時，模擬 %d 小時。找到食物 %d 次，感到不安 %d 次。",
                 hours, simulated, foodEvents, lonelyEvents);
-        return isRunaway() ? message + name + " 已離家出走。" : message;
+        return isRunaway() ? message + displayName() + " 已離家出走。" : message;
     }
 
     private void requirePresent() {
@@ -138,5 +144,4 @@ public final class Pet {
     public int getMood() { return mood; }
     public LocalDateTime getLastInteractAt() { return lastInteractAt; }
     public LocalDateTime getCreatedAt() { return createdAt; }
-
 }

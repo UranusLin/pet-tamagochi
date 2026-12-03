@@ -58,6 +58,10 @@ abstract class PostgresFixture {
         }
     }
 
+    protected Connection openTestConnection() throws Exception {
+        return connect(testUrl);
+    }
+
     protected String scalar(String query) throws Exception {
         try (Connection db = connect(testUrl); Statement sql = db.createStatement();
              ResultSet rows = sql.executeQuery(query)) {
