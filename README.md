@@ -180,8 +180,8 @@ erDiagram
 mvn test                    # 不需要資料庫的測試
 
 # 以下範例沿用 Compose 與先前設定的 PET_DB_PASSWORD（macOS / Linux）。
-export PET_DB_URL=jdbc:postgresql://localhost:1112/pet-tamagochi
-export PET_DB_USER=postgres
+export PET_DB_URL="${PET_DB_URL:-jdbc:postgresql://localhost:${PET_DB_PORT:-1112}/pet-tamagochi}"
+export PET_DB_USER="${PET_DB_USER:-postgres}"
 mvn -Ppostgres-it verify    # 單元測試 + 真實 PostgreSQL + CLI 整合測試
 ```
 
