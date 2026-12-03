@@ -28,8 +28,13 @@ public class Main {
             }
         } catch (SQLException e) {
             System.out.println(" ❌ 失敗！");
-            System.out.println("請確認 PostgreSQL 已啟動、資料庫已建立，且已載入 PostgreSQL JDBC 驅動程式。");
-            System.out.println("請檢查 PET_DB_URL、PET_DB_USER、PET_DB_PASSWORD，設定方式見 README。");
+            String state = String.valueOf(e.getSQLState());
+            switch (state) {
+                case "08004", "28P01", "28000" -> System.out.println(
+                        "PostgreSQL 拒絕登入。請檢查 PET_DB_USER，以及 PET_DB_PASSWORD 或 .pgpass 裡的密碼。");
+                case "3D000" -> System.out.println("找不到指定的資料庫。請檢查 PET_DB_URL 裡的資料庫名稱。");
+                default -> System.out.println("請檢查 PostgreSQL 是否已啟動，以及 PET_DB_URL 的主機和連接埠。");
+            }
             return false;
         }
         System.out.println(" ✅ 成功！");

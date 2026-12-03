@@ -119,3 +119,4 @@ cwallet.sso.lck
 # Maven build output and local classroom settings
 /target/
 .env
+/.pgpass

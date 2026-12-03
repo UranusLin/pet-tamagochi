@@ -38,6 +38,14 @@ psql -h localhost -p 1112 -U postgres -d pet-tamagochi -v ON_ERROR_STOP=1 -f sql
 
 設定 `PET_DB_PASSWORD` 為原本的資料庫密碼，直接執行啟動腳本。腳本預設連到 `jdbc:postgresql://localhost:1112/pet-tamagochi`，帳號為 `postgres`。不同位置或角色可透過 `PET_DB_URL` 和 `PET_DB_USER` 指定。兩個 SQL 檔都可重跑，會保留既有玩家、寵物、物種 ID 與紀錄。舊版玩家第一次成功登入後，程式會更新其密碼雜湊。
 
+如果 PostgreSQL 已經在跑，希望下次開終端機就能直接執行 `./run.sh`，可以在專案根目錄放一份 `.pgpass`。macOS / Linux 第一次建檔可執行 `(umask 077 && touch .pgpass)`，用編輯器填入下面這一行，把最後一欄換成自己的資料庫密碼。密碼裡的冒號寫成 `\:`，反斜線寫成 `\\`。
+
+```text
+localhost:1112:pet-tamagochi:postgres:你的資料庫密碼
+```
+
+這份檔案只留在本機，Git 會略過它。`run.sh` 和 `run.bat` 都支援這個設定。已指定 `PGPASSFILE` 時會沿用原來的檔案，已設定 `PET_DB_PASSWORD` 時會優先使用該密碼。新建 Compose 資料庫時，仍需照「第一次執行」設定密碼。
+
 | 啟動時遇到的情況 | 檢查方式 |
 |---|---|
 | `mvn` 指令找不到，或編譯時顯示 release 17 不支援 | 安裝 Maven 與 JDK，重新開終端機，檢查 `mvn -v` 顯示的 Java home。 |
