@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: pet-tamagochi
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PET_DB_PASSWORD:?Set PET_DB_PASSWORD before starting PostgreSQL}
+    ports:
+      - "127.0.0.1:${PET_DB_PORT:-1112}:5432"
+    volumes:
+      - pet-data:/var/lib/postgresql/data
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/02-init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "pet-tamagochi"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pet-data:
