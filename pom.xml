@@ -43,6 +43,7 @@
                 <version>3.5.0</version>
                 <configuration>
                     <mainClass>com.template.Main</mainClass>
+                    <blockSystemExit>true</blockSystemExit>
                 </configuration>
             </plugin>
         </plugins>
