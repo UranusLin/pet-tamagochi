@@ -4,9 +4,29 @@
 
 **課堂導讀**　先跑一次「餵食」：同一個選項，對蛋會孵化，對已孵化的寵物則會增加飽食度。接著從選單一路讀到資料表，看這次操作如何同時保存寵物狀態與互動紀錄。
 
+## 第一次用 Maven
+
+以前用 `javac` 編譯、用 `java` 執行，連 PostgreSQL 時還要讓 Java 找到 JDBC 驅動程式的 JAR 檔。這次我把驅動版本和程式進入點寫在專案的 `pom.xml`。Maven 會照這份設定下載套件、呼叫 Java 編譯器。這樣全班拿到同一份專案，就會用到同一版驅動程式。
+
+### 先確認自己的電腦能編譯
+
+1. 安裝 **JDK 17 或更新版**，開終端機輸入 `javac -version`，確認找得到編譯器。
+2. 輸入 `mvn -v`。看到 `Apache Maven` 和 `Java version` 兩行，確認 Java 版本至少是 17，就可以往下做。若找不到 `mvn`，Mac 已有 Homebrew 的同學可用 `brew install maven`，Ubuntu 可用 `sudo apt install maven`。Windows 可下載 Binary zip，解壓縮後把裡面的 `bin` 資料夾加到使用者的 `Path`，重新開 PowerShell 再試一次。[Maven 官方安裝說明與下載入口](https://maven.apache.org/install.html)
+3. 在放有 `pom.xml` 的專案目錄執行 `mvn compile`。第一次會連網下載套件。看到 `BUILD SUCCESS` 後，打開 `target/classes/com/template/`，會找到剛編好的 `Main.class`。**這一步就算還沒開 PostgreSQL 也做得完。**
+
+### 用這個專案看懂三個指令
+
+| 想做的事 | 指令 | 會看到什麼 |
+|---|---|---|
+| 確認剛改的 Java 程式編得過 | `mvn compile` | 編譯 `src/main/java`，產生的 `.class` 放在 `target/classes`。 |
+| 確認程式行為，例如寵物離線多久才扣飽食度 | `mvn test` | 編譯並執行單元測試。看結尾的 `Failures` 和 `Errors`，兩個都應該是 0。 |
+| 開始養寵物 | Mac / Linux 用 `./run.sh`，Windows 用 `.\run.bat` | 腳本最後執行 `mvn -q compile exec:java`。`-q` 讓畫面少印一些建置訊息，`exec:java` 會啟動 `com.template.Main`，接著程式才會連資料庫。 |
+
+**課堂小練習**　打開 [pom.xml](pom.xml)，在 `dependencies` 裡找找看：哪一個套件讓 JDBC 能連 PostgreSQL？哪一個有 `<scope>test</scope>`，只在測試時用？改完餵食或陪玩的規則後，用上表選一個指令驗證自己的修改。
+
 ## 第一次執行
 
-準備 **JDK 17 或更新版、Maven 3.9**，以及含 Compose 的 Docker。用 `mvn -v` 確認 Maven 使用的 Java 版本。第一次編譯需連網下載 JDBC 驅動與 Maven 套件。在專案目錄執行下列指令。
+完成上面的編譯後，接著準備資料庫。第一次建課堂資料庫的同學可以用 Docker Compose，在專案目錄執行下列指令。已有上一版資料的同學直接看「已有上一版的課堂資料庫」。
 
 **macOS / Linux（zsh 或 bash）**
 
