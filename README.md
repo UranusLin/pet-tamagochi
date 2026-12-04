@@ -48,6 +48,12 @@ docker compose up -d --wait
 
 第一次啟動 PostgreSQL 時，Compose 會依序載入 [建表 SQL](sql/schema.sql) 與 [四筆物種資料](sql/init.sql)。看到帳號選單後選「註冊」，這是玩家帳號，密碼由玩家自訂。下課用 `docker compose stop` 關閉資料庫。下次開新終端機時，輸入同一組資料庫密碼，再執行上面的啟動指令即可接續。
 
+### 在 IntelliJ 直接按 ▶
+
+資料庫啟動後，打開 [Main.java](src/main/java/com/template/Main.java)，按 `main` 方法左邊的綠色 ▶，選 **Run 'Main.main()'**。登入選單會出現在下方的 Run 視窗，點進去就能輸入選項。
+
+第一次用 IntelliJ 開這份專案時，可以開啟根目錄的 `pom.xml` 當作專案，讓 IDE 載入 JDBC 套件。若密碼原本只在 Terminal 用 `export` 設定，請依下方說明把密碼存進專案的 `.pgpass`，或在 Run Configuration 的 Environment variables 設定 `PET_DB_PASSWORD`。使用密碼檔時，Working directory 要指向放有 `pom.xml` 的專案根目錄（`$PROJECT_DIR$`）。
+
 ### 已有上一版的課堂資料庫
 
 沿用現有 PostgreSQL 和原來的登入資料，依序在該資料庫執行兩個 SQL 檔。以下以舊 README 建立的資料庫為例，`psql` 會在需要時提示輸入密碼。
@@ -64,7 +70,7 @@ psql -h localhost -p 1112 -U postgres -d pet-tamagochi -v ON_ERROR_STOP=1 -f sql
 localhost:1112:pet-tamagochi:postgres:你的資料庫密碼
 ```
 
-這份檔案只留在本機，Git 會略過它。`run.sh` 和 `run.bat` 都支援這個設定。已指定 `PGPASSFILE` 時會沿用原來的檔案，已設定 `PET_DB_PASSWORD` 時會優先使用該密碼。新建 Compose 資料庫時，仍需照「第一次執行」設定密碼。
+這份檔案只留在本機，Git 會略過它。從 IntelliJ 或啟動腳本進入程式，Java 都會讀取相同的連線設定。已指定 `PGPASSFILE` 時會沿用原來的檔案，已設定 `PET_DB_PASSWORD` 時會優先使用該密碼。新建 Compose 資料庫時，仍需照「第一次執行」設定密碼。
 
 | 啟動時遇到的情況 | 檢查方式 |
 |---|---|

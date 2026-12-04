@@ -1,6 +1,8 @@
 package com.template.config;
 
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -8,6 +10,16 @@ import java.sql.SQLException;
 /** 每次呼叫都會開一條新連線。呼叫的地方用 try-with-resources，離開區塊就會關閉連線。 */
 public final class DatabaseConfig {
     private DatabaseConfig() {}
+
+    static {
+        // 在 IntelliJ 按 ▶ 會直接進 main。讓 JDBC 從專案目錄找密碼檔，終端機也走同一條路。
+        Path passwordFile = Path.of(".pgpass");
+        String property = "org.postgresql.pgpassfile";
+        if (System.getenv().getOrDefault("PGPASSFILE", "").isBlank()
+                && System.getProperty(property, "").isBlank() && Files.isRegularFile(passwordFile)) {
+            System.setProperty(property, passwordFile.toAbsolutePath().toString());
+        }
+    }
 
     private static String connectionUrl() {
         String defaultUrl = "jdbc:postgresql://localhost:1112/pet-tamagochi";
