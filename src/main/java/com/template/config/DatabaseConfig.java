@@ -1,52 +1,50 @@
 package com.template.config;
 
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 
-/**
- * 資料庫連線設定
- *
- * 📝 同學請修改以下三個常數：
- *    - URL：你的資料庫名稱
- *    - USER：你的帳號
- *    - PASSWORD：你的密碼
- */
-public class DatabaseConfig {
+/** 每次呼叫都會開一條新連線。呼叫的地方用 try-with-resources，離開區塊就會關閉連線。 */
+public final class DatabaseConfig {
+    private DatabaseConfig() {}
 
-    private static final String URL      = "jdbc:postgresql://localhost:1112/pet-tamagochi";
-    private static final String USER     = "postgres";
-    private static final String PASSWORD = "tamagochi";
-
-    // 載入 JDBC 驅動程式（只需執行一次）
     static {
-        try {
-            Class.forName("org.postgresql.Driver");
-        } catch (ClassNotFoundException e) {
-            System.err.println("❌ 找不到 PostgreSQL JDBC Driver！");
-            System.err.println("   請確認 lib/postgresql-42.7.3.jar 是否存在。");
-            throw new RuntimeException(e);
+        // 在 IntelliJ 按 ▶ 會直接進 main。讓 JDBC 從專案目錄找密碼檔，終端機也走同一條路。
+        Path passwordFile = Path.of(".pgpass");
+        String property = "org.postgresql.pgpassfile";
+        if (System.getenv().getOrDefault("PGPASSFILE", "").isBlank()
+                && System.getProperty(property, "").isBlank() && Files.isRegularFile(passwordFile)) {
+            System.setProperty(property, passwordFile.toAbsolutePath().toString());
         }
     }
 
-    /**
-     * 取得一條新的資料庫連線
-     * ⚠️ 用完記得 close()！建議搭配 try-with-resources 使用：
-     *
-     *   try (Connection conn = DatabaseConfig.getConnection()) {
-     *       // ... 使用 conn ...
-     *   }  // 自動 close
-     */
+    private static String connectionUrl() {
+        String defaultUrl = "jdbc:postgresql://localhost:1112/pet-tamagochi";
+        // 平常從環境變數讀連線網址。整合測試會用 pet.db.url 指到自己建的 schema。
+        return System.getProperty("pet.db.url", System.getenv().getOrDefault("PET_DB_URL", defaultUrl));
+    }
+
     public static Connection getConnection() throws SQLException {
-        return DriverManager.getConnection(URL, USER, PASSWORD);
+        String user = System.getenv().getOrDefault("PET_DB_USER", "postgres");
+        return DriverManager.getConnection(connectionUrl(), user, System.getenv("PET_DB_PASSWORD"));
     }
 
-    /** 測試連線是否正常 */
-    public static boolean testConnection() {
-        try (Connection conn = getConnection()) {
-            return conn != null && !conn.isClosed();
-        } catch (SQLException e) {
-            return false;
+    /** 連線網址有時會帶密碼，畫面只顯示主機和埠號。 */
+    public static String connectionTarget() {
+        String url = connectionUrl();
+        if (url.startsWith("jdbc:postgresql://")) {
+            try {
+                URI uri = URI.create(url.substring("jdbc:".length()));
+                if (uri.getHost() != null) {
+                    return uri.getHost() + ":" + (uri.getPort() < 0 ? 5432 : uri.getPort());
+                }
+            } catch (IllegalArgumentException ignored) {
+                // 網址格式不完整時，交給下面的提示，不把原文印出來。
+            }
         }
+        return "自訂 JDBC 網址";
     }
 }

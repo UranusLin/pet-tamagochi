@@ -1,35 +1,12 @@
-#!/bin/bash
-# ═══════════════════════════════════════
-# 期末專題 — 一鍵編譯執行腳本 (Mac/Linux)
-# ═══════════════════════════════════════
+#!/usr/bin/env sh
+set -eu
+cd "$(dirname "$0")"
 
-set -e
-
-# 建立目錄
-mkdir -p out lib
-
-# 檢查 PostgreSQL JDBC Driver
-if [ ! -f lib/postgresql-42.7.3.jar ]; then
-    echo "📥 下載 PostgreSQL JDBC Driver..."
-    curl -L -o lib/postgresql-42.7.3.jar \
-        https://jdbc.postgresql.org/download/postgresql-42.7.3.jar
-    echo "✅ 下載完成！"
+# 這門課用 JDK 17。在 Mac 已經裝好 17 的情況下，讓 Maven 跟課堂用同一版。
+if [ -z "${JAVA_HOME:-}" ] && [ "$(uname -s)" = Darwin ]; then
+    if jdk17_home=$(/usr/libexec/java_home -F -v 17 2>/dev/null); then
+        export JAVA_HOME="$jdk17_home"
+    fi
 fi
 
-# 編譯
-echo "🔨 編譯中..."
-javac -cp "lib/*" -d out -encoding UTF-8 \
-    src/main/java/com/template/model/*.java \
-    src/main/java/com/template/config/*.java \
-    src/main/java/com/template/dao/*.java \
-    src/main/java/com/template/service/*.java \
-    src/main/java/com/template/view/*.java \
-    src/main/java/com/template/Main.java
-
-if [ $? -eq 0 ]; then
-    echo "✅ 編譯成功！"
-    echo ""
-    java -cp "out:lib/*" com.template.Main
-else
-    echo "❌ 編譯失敗！請檢查錯誤訊息。"
-fi
+exec mvn -q compile exec:java

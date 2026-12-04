@@ -2,139 +2,165 @@ package com.template.service;
 
 import com.template.dao.PetDAO;
 import com.template.dao.PetSpeciesDAO;
+import com.template.model.InteractionLog;
 import com.template.model.Pet;
 import com.template.model.PetSpecies;
-import java.time.Duration;
+import java.sql.SQLException;
+import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-/**
- * 寵物業務邏輯
- *
- * 📝 核心教學重點：
- *    - 時間差計算（Duration.between）
- *    - 帶隨機性的狀態衰減
- *    - 加權隨機孵化
- */
-public class PetService {
+public final class PetService {
+    /** 交易成功後，選單才會拿到這次的寵物狀態和提示文字。 */
+    public record Result(Pet pet, String message) {}
 
-    private final PetDAO petDAO = new PetDAO();
-    private final PetSpeciesDAO speciesDAO = new PetSpeciesDAO();
-    private final Random random = new Random();
+    private enum Action { REFRESH, FEED, BATHE, PLAY }
+    private final Clock clock;
+    private final Random random;
 
-    /** 幫使用者建一顆新蛋 */
-    public Pet createEgg(int ownerId, String name) {
-        Pet pet = new Pet(ownerId, name);
-        int id = petDAO.insert(pet);
-        return id > 0 ? pet : null;
+    public PetService() {
+        this(Clock.systemDefaultZone(), new Random());
+    }
+
+    // 測試時可以指定「現在幾點」和抽籤結果。驗證離線一天的效果，就不用真的等一天。
+    public PetService(Clock clock, Random random) {
+        this.clock = clock;
+        this.random = random;
+    }
+
+    public Pet createEgg(int ownerId, String rawName) {
+        String name = Pet.validateName(rawName);
+        return PetDAO.inTransaction(pets -> {
+            if (!pets.lockOwner(ownerId)) throw new IllegalStateException("找不到飼主。");
+            if (pets.findLatest(ownerId, false) != null) {
+                throw new IllegalStateException("已經有一隻寵物正在照顧中。");
+            }
+            return pets.insertEgg(ownerId, name, LocalDateTime.now(clock));
+        });
     }
 
     public Pet getActivePet(int ownerId) {
-        return petDAO.findActiveByOwner(ownerId);
+        return PetDAO.inTransaction(pets -> pets.findLatest(ownerId, false));
     }
 
-    /**
-     * 計算離線期間的狀態變化，並回寫資料庫
-     * @return 給使用者看的事件訊息（可能為空）
-     */
-    public List<String> applyOfflineDecay(Pet pet) {
-        List<String> messages = new ArrayList<>();
-        LocalDateTime now = LocalDateTime.now();
-        long elapsedHours = Duration.between(pet.getLastInteractAt(), now).toHours();
+    /** 先找玩家正在養的寵物。如果都離家了，選單還是能顯示最近那隻的紀錄。 */
+    public Pet getLatestPet(int ownerId) {
+        return PetDAO.inTransaction(pets -> pets.findLatest(ownerId, true));
+    }
 
-        if (elapsedHours <= 0) {
-            return messages; // 剛剛才互動過，不用算
-        }
+    public Pet.GrowthGoal growthGoal(Pet pet) {
+        return pet.growthGoal(LocalDateTime.now(clock));
+    }
 
-        int hunger = pet.getHunger();
-        int mood = pet.getMood();
+    public Pet renamePet(int ownerId, int petId, String name) {
+        return PetDAO.inTransaction(pets -> {
+            Pet pet = lockOwnedPet(pets, ownerId, petId);
+            pet.rename(name);
+            pets.save(pet);
+            return pet;
+        });
+    }
 
-        for (int i = 0; i < elapsedHours; i++) {
-            int roll = random.nextInt(100);
-            if (roll < 10) {
-                hunger += 2 + random.nextInt(4);
-                messages.add("🍀 寵物自己找到食物吃了一點！");
-            } else if (roll < 25) {
-                mood -= 5 + random.nextInt(5);
-                messages.add("😿 寵物因為太久沒互動而感到不安...");
-            } else {
-                hunger -= 5;
-                mood -= 3;
+    public void deletePet(int ownerId, int petId, String confirmationName) {
+        PetDAO.inTransaction(pets -> {
+            Pet pet = lockOwnedPet(pets, ownerId, petId);
+            if (!pet.displayName().equals(confirmationName)) {
+                throw new IllegalArgumentException("名字與目前的寵物不符，已取消刪除。");
             }
+            pets.delete(pet);
+            return null;
+        });
+    }
+
+    public List<InteractionLog> recentHistory(int ownerId, int petId) {
+        return PetDAO.inTransaction(pets -> {
+            lockOwnedPet(pets, ownerId, petId);
+            return pets.recentHistory(petId);
+        });
+    }
+
+    public Result refresh(int ownerId, int petId) {
+        return interact(ownerId, petId, Action.REFRESH);
+    }
+
+    public Result feed(int ownerId, int petId) {
+        return interact(ownerId, petId, Action.FEED);
+    }
+
+    public Result bathe(int ownerId, int petId) {
+        return interact(ownerId, petId, Action.BATHE);
+    }
+
+    public Result play(int ownerId, int petId) {
+        return interact(ownerId, petId, Action.PLAY);
+    }
+
+    /** 每次操作重新鎖定、讀取資料。畫面即使停留很久，也不會把舊數值寫回。 */
+    private Result interact(int ownerId, int petId, Action action) {
+        return PetDAO.inTransaction(pets -> {
+            Pet pet = lockOwnedPet(pets, ownerId, petId);
+            LocalDateTime now = LocalDateTime.now(clock);
+            String offline = pet.applyOfflineDecay(now, random);
+            if (!offline.isEmpty()) {
+                pets.log(petId, "SYSTEM_DECAY", offline, now);
+            }
+
+            // 如果這次結算才發現牠已經離家，到這裡就要停。存下離家紀錄後，不會再多記一次餵食。
+            if (action == Action.REFRESH || (pet.isRunaway() && !offline.isEmpty())) {
+                if (!offline.isEmpty()) pets.save(pet);
+                return new Result(pet, offline);
+            }
+
+            InteractionLog event = applyCare(pets, pet, action, now);
+            pets.save(pet);
+            pets.log(petId, event.action(), event.note(), now);
+            String message = offline.isEmpty() ? event.note() : offline + "\n" + event.note();
+            return new Result(pet, message);
+        });
+    }
+
+    private InteractionLog applyCare(PetDAO pets, Pet pet, Action action, LocalDateTime now) throws SQLException {
+        if (action == Action.FEED && pet.isEgg()) {
+            PetSpecies chosen = chooseSpecies(pets.species());
+            pet.hatch(chosen, now);
+            return new InteractionLog("HATCH", "孵化出 " + chosen + "（" + chosen.getRarity() + "）！", now);
         }
 
-        hunger = clamp(hunger);
-        mood = clamp(mood);
-
-        pet.setHunger(hunger);
-        pet.setMood(mood);
-        pet.setLastInteractAt(now);
-
-        if (!pet.isEgg() && hunger == 0 && mood == 0) {
-            pet.setStage("RUNAWAY");
-            messages.add("💔 " + pet.getName() + " 受不了長期沒人理，離家出走了...");
+        String previousStage = pet.getStage();
+        String note;
+        switch (action) {
+            case FEED -> { pet.feed(now); note = "餵食完成。"; }
+            case BATHE -> { pet.bathe(now); note = "洗澡完成。"; }
+            case PLAY -> { pet.play(now); note = "陪玩完成。"; }
+            default -> throw new IllegalStateException("請選擇一項照顧動作。");
         }
-
-        petDAO.updateStats(pet);
-        petDAO.log(pet.getId(), "SYSTEM_DECAY", elapsedHours + " 小時未互動");
-        return messages;
-    }
-
-    /**
-     * 餵食；如果寵物還是蛋，第一次餵食會觸發孵化
-     * @return 孵化出的物種（沒孵化就回傳 null）
-     */
-    public PetSpecies feed(Pet pet) {
-        if (pet.isEgg()) {
-            return hatch(pet);
+        if (!previousStage.equals(pet.getStage())) {
+            note += "成長了！" + previousStage + " → " + pet.getStage() + "。";
         }
-        pet.setHunger(clamp(pet.getHunger() + 20));
-        pet.setLastInteractAt(LocalDateTime.now());
-        petDAO.updateStats(pet);
-        petDAO.log(pet.getId(), "FEED", null);
-        return null;
+        return new InteractionLog(action.name(), note, now);
     }
 
-    public void bathe(Pet pet) {
-        pet.setMood(clamp(pet.getMood() + 10));
-        pet.setLastInteractAt(LocalDateTime.now());
-        petDAO.updateStats(pet);
-        petDAO.log(pet.getId(), "BATHE", null);
+    private PetSpecies chooseSpecies(PetSpeciesDAO species) throws SQLException {
+        // 先抽稀有度，再從同一級裡挑一種。往後就算多加十種普通寵物，抽到傳說的機率還是一樣。
+        String rarity = rollRarity(random);
+        List<PetSpecies> pool = species.findByRarity(rarity);
+        // 上課自己換物種資料時，若忘了放稀有或傳說物種，還能從普通池孵出一隻。
+        if (pool.isEmpty() && !"COMMON".equals(rarity)) pool = species.findByRarity("COMMON");
+        if (pool.isEmpty()) throw new IllegalStateException("沒有可孵化的物種，請先匯入物種資料。");
+        return pool.get(random.nextInt(pool.size()));
     }
 
-    public void play(Pet pet) {
-        pet.setMood(clamp(pet.getMood() + 15));
-        pet.setLastInteractAt(LocalDateTime.now());
-        petDAO.updateStats(pet);
-        petDAO.log(pet.getId(), "PLAY", null);
-    }
-
-    /** 加權隨機孵化：COMMON 70% / RARE 25% / LEGENDARY 5% */
-    private PetSpecies hatch(Pet pet) {
-        String rarity;
+    public static String rollRarity(Random random) {
         int roll = random.nextInt(100);
-        if (roll < 70) rarity = "COMMON";
-        else if (roll < 95) rarity = "RARE";
-        else rarity = "LEGENDARY";
-
-        List<PetSpecies> pool = speciesDAO.findByRarity(rarity);
-        if (pool.isEmpty()) {
-            pool = speciesDAO.findByRarity("COMMON"); // 保底，避免該稀有度還沒建資料
-        }
-        PetSpecies chosen = pool.get(random.nextInt(pool.size()));
-
-        petDAO.hatch(pet.getId(), chosen.getId());
-        petDAO.log(pet.getId(), "HATCH", "孵化出 " + chosen.getName());
-
-        pet.setSpeciesId(chosen.getId());
-        pet.setStage("BABY");
-        pet.setLastInteractAt(LocalDateTime.now());
-        return chosen;
+        if (roll < 70) return "COMMON";
+        if (roll < 95) return "RARE";
+        return "LEGENDARY";
     }
 
-    private int clamp(int value) {
-        return Math.max(0, Math.min(100, value));
+    private static Pet lockOwnedPet(PetDAO pets, int ownerId, int petId) throws SQLException {
+        Pet pet = pets.lockPet(ownerId, petId);
+        if (pet == null) throw new IllegalStateException("找不到這個帳號的寵物。");
+        return pet;
     }
 }

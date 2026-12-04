@@ -115,3 +115,8 @@ javadoc/
 
 # lock file, a part of Oracle Credential Store Framework
 cwallet.sso.lck
+
+# Maven build output and local classroom settings
+/target/
+.env
+/.pgpass
