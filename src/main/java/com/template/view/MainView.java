@@ -134,6 +134,7 @@ public class MainView {
         }
         System.out.printf("🍖 飽食度 %d/100   😊 心情 %d/100   🏷️ 階段 %s%n",
                 pet.getHunger(), pet.getMood(), pet.getStage());
+        printGrowthGoal(pet);
         if (pet.isRunaway()) {
             System.out.println("💔 寵物已經離家出走了。");
             System.out.println("[7] 🥚 建立新蛋");
@@ -143,6 +144,16 @@ public class MainView {
                     : "[1] 🍖 餵食  [2] 🛁 洗澡  [3] 🎾 陪玩  [4] ✏️ 改名");
         }
         System.out.println("[5] 🗑️ 刪除寵物  [6] 📖 互動紀錄  [0] 🚪 登出");
+    }
+
+    private void printGrowthGoal(Pet pet) {
+        Pet.GrowthGoal goal = pets.growthGoal(pet);
+        if (goal == null) return;
+
+        long minutes = goal.remainingMinutes();
+        String wait = minutes == 0 ? "已養滿時間" : "還要養 " + minutes / 60 + " 小時 " + minutes % 60 + " 分鐘";
+        System.out.printf("下一階段 %s｜%s，照顧後飽食度和心情都達 %d 就能成長。%n",
+                goal.nextStage(), wait, goal.requiredStat());
     }
 
     private Pet handlePetChoice(int ownerId, Pet pet, String choice) {

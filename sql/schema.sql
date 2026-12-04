@@ -29,6 +29,12 @@ CREATE TABLE IF NOT EXISTS pets (
     created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 舊版只記了上次互動的時間。第一次升級先從那一刻起算，往後才有每次換階段的確切時間。
+ALTER TABLE pets ADD COLUMN IF NOT EXISTS stage_started_at TIMESTAMP;
+UPDATE pets SET stage_started_at = last_interact_at WHERE stage_started_at IS NULL;
+ALTER TABLE pets ALTER COLUMN stage_started_at SET DEFAULT CURRENT_TIMESTAMP,
+                 ALTER COLUMN stage_started_at SET NOT NULL;
+
 -- 互動紀錄跟著寵物走。玩家確認刪除寵物後，ON DELETE CASCADE 會一起清掉牠的紀錄。
 CREATE TABLE IF NOT EXISTS interaction_logs (
     id         INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

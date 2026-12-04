@@ -17,21 +17,29 @@ class TerminalIT extends PostgresFixture {
         String first = run("2", "student", "classroom", "1", "student", "classroom", "7", "阿福",
                 "1", "1", "2", "3", "4", "福寶", "6", "0", "0");
         assertTrue(first.contains("福寶"), first);
+        assertTrue(first.contains("下一階段 CHILD") && first.contains("還要養"), first);
         assertEquals("福寶", scalar("SELECT name FROM pets"));
-        assertEquals("ADULT", scalar("SELECT stage FROM pets"));
+        assertEquals("BABY", scalar("SELECT stage FROM pets"));
         assertEquals("HATCH,FEED,BATHE,PLAY",
                 scalar("SELECT string_agg(action, ',' ORDER BY id) FROM interaction_logs"));
 
         // 舊版的紀錄可以沒有時間。這裡留一筆，確認玩家重新登入後還是看得到那次陪玩。
         execute("INSERT INTO interaction_logs (pet_id, action, note, created_at) "
                 + "SELECT id, 'PLAY', '舊版紀錄', NULL FROM pets");
+        execute("UPDATE pets SET stage_started_at = last_interact_at - INTERVAL '25 hours'");
         String restart = run("1", "student", "classroom", "6", "5", "名字打錯", "0", "0");
         assertTrue(restart.contains("福寶"), restart);
         assertTrue(restart.contains("舊版紀錄"), restart);
+        assertTrue(restart.contains("已養滿時間"), restart);
         assertEquals("1", scalar("SELECT count(*) FROM pets"));
         assertEquals("5", scalar("SELECT count(*) FROM interaction_logs"));
+        assertEquals("BABY", scalar("SELECT stage FROM pets"));
+        run("1", "student", "classroom", "1", "3", "0", "0");
+        assertEquals("CHILD", scalar("SELECT stage FROM pets"));
 
-        run("1", "student", "classroom", "5", "福寶", "0", "0");
+        String lastVisit = run("1", "student", "classroom", "5", "福寶", "0", "0");
+        assertTrue(lastVisit.contains("階段 CHILD"), lastVisit);
+        assertTrue(lastVisit.contains("下一階段 ADULT"), lastVisit);
         assertEquals("0", scalar("SELECT count(*) FROM pets"));
         assertEquals("0", scalar("SELECT count(*) FROM interaction_logs"));
     }

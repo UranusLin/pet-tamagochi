@@ -80,8 +80,72 @@ class PetRulesTest {
         assertEquals("", pet.applyOfflineDecay(later.plusMinutes(45), rolls()));
     }
 
+    @Test
+    void eggAgeDoesNotCountTowardBabysFirst24Hours() {
+        Pet pet = pet("EGG", 80, 80);
+        LocalDateTime hatchTime = START.plusDays(10);
+        pet.hatch(SPECIES, hatchTime);
+        pet.feed(hatchTime);
+        pet.play(hatchTime);
+        LocalDateTime almostReady = hatchTime.plusHours(24).minusNanos(1);
+        pet.play(almostReady);
+        assertEquals("BABY", pet.getStage());
+        assertEquals(hatchTime, pet.getStageStartedAt());
+        assertEquals(1, pet.growthGoal(almostReady).remainingMinutes());
+
+        LocalDateTime ready = hatchTime.plusHours(24);
+        assertEquals(0, pet.growthGoal(ready).remainingMinutes());
+        pet.bathe(ready);
+        assertEquals("CHILD", pet.getStage());
+        assertEquals(ready, pet.getStageStartedAt());
+    }
+
+    @Test
+    void childNeeds48HoursFromTheCareThatActuallyPromotedIt() {
+        Pet pet = pet("BABY", 100, 100);
+        LocalDateTime promotion = START.plusDays(10);
+        pet.feed(promotion);
+        pet.play(promotion);
+        assertEquals("CHILD", pet.getStage());
+        assertEquals(promotion, pet.getStageStartedAt());
+        assertEquals(48 * 60, pet.growthGoal(promotion).remainingMinutes());
+
+        LocalDateTime almostReady = promotion.plusHours(48).minusNanos(1);
+        pet.bathe(almostReady);
+        assertEquals("CHILD", pet.getStage());
+        assertEquals(1, pet.growthGoal(almostReady).remainingMinutes());
+        pet.feed(promotion.plusHours(48));
+        assertEquals("ADULT", pet.getStage());
+        assertEquals(promotion.plusHours(48), pet.getStageStartedAt());
+        assertNull(pet.growthGoal(promotion.plusHours(48)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"BABY,24,90,CHILD", "CHILD,48,100,ADULT"})
+    void oldEnoughPetMustMeetBothStatThresholds(String stage, int hours, int threshold, String nextStage) {
+        LocalDateTime ready = START.plusHours(hours);
+        Pet justEnough = pet(stage, threshold - 20, threshold);
+        justEnough.feed(ready);
+        assertEquals(threshold, justEnough.getHunger());
+        assertEquals(threshold, justEnough.getMood());
+        assertEquals(nextStage, justEnough.getStage());
+
+        Pet hungry = pet(stage, threshold - 1, threshold);
+        hungry.play(ready);
+        assertEquals(stage, hungry.getStage());
+        hungry.feed(ready);
+        assertEquals(nextStage, hungry.getStage());
+
+        Pet lonely = pet(stage, threshold, threshold - 1);
+        lonely.feed(ready);
+        assertEquals(stage, lonely.getStage());
+        lonely.play(ready);
+        assertEquals(nextStage, lonely.getStage());
+    }
+
     private static Pet pet(String stage, int hunger, int mood) {
-        return new Pet(1, 1, stage.equals("EGG") ? null : SPECIES, "茶茶", stage, hunger, mood, START, START);
+        return new Pet(1, 1, stage.equals("EGG") ? null : SPECIES, "茶茶", stage, hunger, mood,
+                START, START, START);
     }
 
     // 讓每次抽籤都照指定順序出現，像 69 和 70 剛好就在普通、稀有的分界上。

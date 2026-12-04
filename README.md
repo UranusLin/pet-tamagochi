@@ -62,6 +62,12 @@ docker compose up -d --wait
 psql -h localhost -p 1112 -U postgres -d pet-tamagochi -v ON_ERROR_STOP=1 -f sql/schema.sql -f sql/init.sql
 ```
 
+若你沿用本專案的 Compose 資料卷，可以直接在容器裡更新。先照第一次執行的步驟設定原本的資料庫密碼，等資料庫啟動後執行：
+
+```sh
+docker compose exec -T db psql -U postgres -d pet-tamagochi -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/01-schema.sql -f /docker-entrypoint-initdb.d/02-init.sql
+```
+
 設定 `PET_DB_PASSWORD` 為原本的資料庫密碼，直接執行啟動腳本。腳本預設連到 `jdbc:postgresql://localhost:1112/pet-tamagochi`，帳號為 `postgres`。不同位置或角色可透過 `PET_DB_URL` 和 `PET_DB_USER` 指定。兩個 SQL 檔都可重跑，會保留既有玩家、寵物、物種 ID 與紀錄。舊版玩家第一次成功登入後，程式會更新其密碼雜湊。
 
 如果 PostgreSQL 已經在跑，希望下次開終端機就能直接執行 `./run.sh`，可以在專案根目錄放一份 `.pgpass`。macOS / Linux 第一次建檔可執行 `(umask 077 && touch .pgpass)`，用編輯器填入下面這一行，把最後一欄換成自己的資料庫密碼。密碼裡的冒號寫成 `\:`，反斜線寫成 `\\`。
@@ -100,7 +106,7 @@ $env:PET_DB_URL = "jdbc:postgresql://localhost:1113/pet-tamagochi"
 |---|---|---|
 | 1 | 註冊、登入，選 7 建立新蛋，取名「豆豆」 | **Create**：一筆寵物有飼主，物種欄位暫時是 `NULL`。 |
 | 2 | 餵食孵化，查看互動紀錄 | **Read**：畫面顯示抽到的物種，紀錄顯示「孵化」，SQL 讀到 `HATCH`。 |
-| 3 | 依序再餵食（1）、洗澡（2）、陪玩（3），然後改名（4） | **Update**：比較飽食度、心情和成長階段。登出再登入，確認名稱和狀態都保留。 |
+| 3 | 依序再餵食（1）、洗澡（2）、陪玩（3），然後改名（4） | **Update**：數值可以補滿，剛孵出的寵物仍是寶寶。看選單上的成長條件，登出再登入，確認進度還在。 |
 | 4 | 選刪除，先輸入不相符的名字，再以目前名字確認 | **Delete**：第一次保留資料。確認後刪除這隻寵物，其互動紀錄依外鍵一起刪除，玩家可以再領蛋。 |
 
 在另一個終端機（同樣設定資料庫環境變數）用 `docker compose exec db psql -U postgres -d pet-tamagochi` 進入 SQL。於步驟 2 或 3 執行以下查詢；將帳號換成你剛剛註冊的帳號。
@@ -163,6 +169,7 @@ erDiagram
         int hunger
         int mood
         timestamp last_interact_at
+        timestamp stage_started_at
     }
     interaction_logs {
         int id PK
@@ -180,9 +187,13 @@ erDiagram
 ### 養成規則
 
 - 新蛋的飽食度與心情各為 80。第一次餵食依序抽稀有度及該等級的物種，普通 70%、稀有 25%、傳說 5%。抽到的物種跟著寵物存回資料庫。
-- 孵化後餵食加 20 飽食度，洗澡加 10 心情，陪玩加 15 心情，兩種數值最高各為 100。一次照顧最多升一個階段：`BABY` 的兩項數值都達 90 會成為 `CHILD`，`CHILD` 的兩項數值都達 100 會成為 `ADULT`。成長後不會退回上一個階段。
+- 孵化後餵食加 20 飽食度，洗澡加 10 心情，陪玩加 15 心情，兩種數值最高各為 100。
+- 剛孵化是寶寶（`BABY`）。養滿 **24 小時**後，餵食、洗澡或陪玩，只要這次照顧後飽食度和心情都達 90，就會長成幼體（`CHILD`）。從成為幼體那一刻再養滿 **48 小時**，照顧後兩項都到 100，才會成為成體（`ADULT`）。例如週一早上九點孵化，最快週二早上九點長成幼體、週四早上九點長成成體。
+- 資料庫用 `stage_started_at` 記錄進入目前階段的時間。重新登入會接著算，普通照顧也不會把時間歸零。舊資料第一次更新時，以原本的最後互動時間起算；原有階段和升階紀錄都會保留。
 - 離線時間以完整小時計算。每小時有 10% 機率找到食物（飽食度 +2～5），15% 機率感到不安（心情 −5～9），其餘情況飽食度 −5、心情 −3。單次最多模擬 168 小時，讓長期未登入的帳號也能立即回到選單。
 - 已孵化的寵物在兩項數值同時歸零時進入 `RUNAWAY`。蛋不會離家出走。
+
+上課想示範「還差一點」和「剛好滿一天」的差別，可以打開成長規則測試，在 IntelliJ 按測試旁邊的 ▶，或執行 `mvn -Dtest=PetRulesTest test`。測試直接指定孵化和照顧的時間，課堂資料庫裡的寵物仍照原來的時間長大。[PetRulesTest.java](src/test/java/com/template/service/PetRulesTest.java)
 
 ## 七步驟修改練習：新增「梳毛」
 

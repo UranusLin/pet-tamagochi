@@ -49,6 +49,10 @@ public final class PetService {
         return PetDAO.inTransaction(pets -> pets.findLatest(ownerId, true));
     }
 
+    public Pet.GrowthGoal growthGoal(Pet pet) {
+        return pet.growthGoal(LocalDateTime.now(clock));
+    }
+
     public Pet renamePet(int ownerId, int petId, String name) {
         return PetDAO.inTransaction(pets -> {
             Pet pet = lockOwnedPet(pets, ownerId, petId);

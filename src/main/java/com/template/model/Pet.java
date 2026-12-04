@@ -6,7 +6,9 @@ import java.util.Random;
 
 /** 餵食、洗澡和陪玩都從這裡改數值。這樣選單就算換了，寵物還是照同一套規則長大。 */
 public final class Pet {
-    private enum Stage { EGG, BABY, CHILD, ADULT, RUNAWAY }
+    public enum Stage { EGG, BABY, CHILD, ADULT, RUNAWAY }
+
+    public record GrowthGoal(Stage nextStage, int requiredHours, int requiredStat, long remainingMinutes) {}
 
     private static final int MAX_OFFLINE_HOURS = 7 * 24;
     private final int id;
@@ -19,9 +21,11 @@ public final class Pet {
     private int hunger;
     private int mood;
     private LocalDateTime lastInteractAt;
+    private LocalDateTime stageStartedAt;
 
     public Pet(int id, int ownerId, PetSpecies species, String name, String stage,
-               int hunger, int mood, LocalDateTime lastInteractAt, LocalDateTime createdAt) {
+               int hunger, int mood, LocalDateTime lastInteractAt, LocalDateTime createdAt,
+               LocalDateTime stageStartedAt) {
         this.id = id;
         this.ownerId = ownerId;
         this.species = species;
@@ -31,6 +35,7 @@ public final class Pet {
         this.mood = mood;
         this.lastInteractAt = lastInteractAt;
         this.createdAt = createdAt;
+        this.stageStartedAt = stageStartedAt;
     }
 
     public static String validateName(String rawName) {
@@ -57,7 +62,7 @@ public final class Pet {
         if (!isEgg()) throw new IllegalStateException("只有蛋可以孵化。");
         if (chosen == null) throw new IllegalArgumentException("孵化需要一個物種。");
         species = chosen;
-        stage = Stage.BABY;
+        enterStage(Stage.BABY, now);
         lastInteractAt = now;
     }
 
@@ -79,14 +84,36 @@ public final class Pet {
         finishCare(now);
     }
 
-    /** 一次照顧只升一階。即使兩項都滿分，寶寶這次也只會長成幼體。 */
+    /** 從進入這個階段開始計時。餵食或陪玩會更新互動時間，階段起點則保留到下次升階。 */
+    public GrowthGoal growthGoal(LocalDateTime now) {
+        return switch (stage) {
+            case BABY -> goalFor(Stage.CHILD, 24, 90, now);
+            case CHILD -> goalFor(Stage.ADULT, 48, 100, now);
+            default -> null;
+        };
+    }
+
+    private GrowthGoal goalFor(Stage nextStage, int hours, int stat, LocalDateTime now) {
+        Duration remaining = Duration.between(now, stageStartedAt.plusHours(hours));
+        // 還差幾秒也顯示 1 分鐘，等到真的滿時數才顯示 0。
+        long minutes = Math.max(0, remaining.toMinutes());
+        if (remaining.compareTo(Duration.ofMinutes(minutes)) > 0) minutes++;
+        return new GrowthGoal(nextStage, hours, stat, minutes);
+    }
+
+    /** 照顧後再看時間和數值。升階時重新計時，一次只會長大一階。 */
     private void finishCare(LocalDateTime now) {
         lastInteractAt = now;
-        if (stage == Stage.BABY && hunger >= 90 && mood >= 90) {
-            stage = Stage.CHILD;
-        } else if (stage == Stage.CHILD && hunger == 100 && mood == 100) {
-            stage = Stage.ADULT;
+        GrowthGoal goal = growthGoal(now);
+        if (goal != null && goal.remainingMinutes() == 0
+                && hunger >= goal.requiredStat() && mood >= goal.requiredStat()) {
+            enterStage(goal.nextStage(), now);
         }
+    }
+
+    private void enterStage(Stage nextStage, LocalDateTime startedAt) {
+        stage = nextStage;
+        stageStartedAt = startedAt;
     }
 
     /**
@@ -112,7 +139,7 @@ public final class Pet {
                 mood = clamp(mood - 3);
             }
             simulated++;
-            if (hunger == 0 && mood == 0) stage = Stage.RUNAWAY;
+            if (hunger == 0 && mood == 0) enterStage(Stage.RUNAWAY, lastInteractAt.plusHours(simulated));
         }
         // 假設 10:30 離開，12:10 回來，這次只算到 11:30。剩下的 40 分鐘留到下次結算。
         lastInteractAt = lastInteractAt.plusHours(hours);
@@ -145,4 +172,5 @@ public final class Pet {
     public int getMood() { return mood; }
     public LocalDateTime getLastInteractAt() { return lastInteractAt; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public LocalDateTime getStageStartedAt() { return stageStartedAt; }
 }

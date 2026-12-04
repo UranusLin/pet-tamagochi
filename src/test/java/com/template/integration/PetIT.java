@@ -49,13 +49,12 @@ class PetIT extends PostgresFixture {
         Pet fed = pets.feed(owner, id).pet();
         assertEquals(100, fed.getHunger());
         assertEquals("BABY", fed.getStage());
-        Pet child = pets.bathe(owner, id).pet();
-        assertEquals(90, child.getMood());
-        assertEquals("CHILD", child.getStage());
-        Pet adult = pets.play(owner, id).pet();
-        assertEquals(100, adult.getMood());
-        assertEquals("ADULT", adult.getStage());
-        assertTrue(pets.recentHistory(owner, id).get(0).note().contains("ADULT"));
+        Pet bathed = pets.bathe(owner, id).pet();
+        assertEquals(90, bathed.getMood());
+        assertEquals("BABY", bathed.getStage());
+        Pet happy = pets.play(owner, id).pet();
+        assertEquals(100, happy.getMood());
+        assertEquals("BABY", happy.getStage());
         assertEquals(List.of("PLAY", "BATHE", "FEED", "HATCH"),
                 pets.recentHistory(owner, id).stream().map(log -> log.action()).toList());
 
@@ -68,6 +67,64 @@ class PetIT extends PostgresFixture {
         pets.deletePet(owner, id, "小芝麻");
         assertNull(pets.getLatestPet(owner));
         assertEquals("0", scalar("SELECT count(*) FROM interaction_logs WHERE pet_id = " + id));
+    }
+
+    @Test
+    void stageClockSurvivesFreshSessionsAndOnlyCarePromotesEligiblePets() throws Exception {
+        int owner = owner("demo");
+        int id = pets.createEgg(owner, "慢慢長大").getId();
+        LocalDateTime hatchTime = NOW.plusDays(5);
+        PetService hatchSession = careAt(hatchTime);
+        assertEquals(hatchTime, hatchSession.feed(owner, id).pet().getStageStartedAt());
+        hatchSession.feed(owner, id);
+        hatchSession.play(owner, id);
+        assertEquals("BABY", hatchSession.play(owner, id).pet().getStage());
+
+        // 寶寶已經滿分好幾天了。這次登入只結算離線事件，第一次照顧才開始幼體的 48 小時。
+        LocalDateTime promotion = hatchTime.plusDays(7);
+        PetService afterBreak = careAt(promotion);
+        Pet refreshed = afterBreak.refresh(owner, id).pet();
+        assertEquals("BABY", refreshed.getStage());
+        assertEquals(hatchTime, refreshed.getStageStartedAt());
+        assertEquals("CHILD", afterBreak.bathe(owner, id).pet().getStage());
+        assertTrue(afterBreak.recentHistory(owner, id).get(0).note().contains("CHILD"));
+        assertEquals("CHILD", afterBreak.play(owner, id).pet().getStage());
+
+        PetService lastSecond = careAt(promotion.plusHours(48).minusSeconds(1));
+        assertEquals(promotion, lastSecond.getActivePet(owner).getStageStartedAt());
+        assertEquals("CHILD", lastSecond.feed(owner, id).pet().getStage());
+        LocalDateTime adultTime = promotion.plusHours(48);
+        PetService nextSession = careAt(adultTime);
+        assertEquals("ADULT", nextSession.feed(owner, id).pet().getStage());
+        assertTrue(nextSession.recentHistory(owner, id).get(0).note().contains("ADULT"));
+        assertEquals(adultTime, new PetService().getActivePet(owner).getStageStartedAt());
+    }
+
+    @Test
+    void legacyStagesStartAtLastInteractionAndMigrationCanRunAgain() throws Exception {
+        int owner = owner("demo");
+        execute("ALTER TABLE pets DROP COLUMN stage_started_at");
+        execute("INSERT INTO pets (owner_id, species_id, name, stage, created_at, last_interact_at) "
+                + "SELECT " + owner + ", id, '舊幼體', 'CHILD', '2025-01-01', '2026-11-30 08:00' "
+                + "FROM pet_species WHERE name = '圓陸鯊'");
+        initialize();
+        Pet migrated = pets.getActivePet(owner);
+        assertEquals("CHILD", migrated.getStage());
+        assertEquals(NOW.minusDays(1), migrated.getStageStartedAt());
+
+        // 照顧會更新最後互動時間。重跑建表腳本仍要保留原本的階段起點。
+        careAt(NOW).play(owner, migrated.getId());
+        initialize();
+        Pet reloaded = pets.getActivePet(owner);
+        assertEquals(NOW.minusDays(1), reloaded.getStageStartedAt());
+        assertEquals(NOW, reloaded.getLastInteractAt());
+    }
+
+    private PetService careAt(LocalDateTime now) {
+        // 離線事件固定抽到食物，讓這個案例只測成長門檻。
+        return new PetService(Clock.fixed(now.toInstant(ZoneOffset.UTC), ZoneOffset.UTC), new Random() {
+            @Override public int nextInt(int bound) { return 0; }
+        });
     }
 
     @Test

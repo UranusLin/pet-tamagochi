@@ -68,7 +68,8 @@ public final class PetDAO {
 
     public Pet insertEgg(int ownerId, String name, LocalDateTime now) throws SQLException {
         String sql = """
-                INSERT INTO pets (owner_id, name, last_interact_at, created_at) VALUES (?, ?, ?, ?)
+                INSERT INTO pets (owner_id, name, last_interact_at, created_at, stage_started_at)
+                VALUES (?, ?, ?, ?, ?)
                 RETURNING *
                 """;
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
@@ -76,6 +77,7 @@ public final class PetDAO {
             ps.setString(2, name);
             ps.setObject(3, now);
             ps.setObject(4, now);
+            ps.setObject(5, now);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) throw new SQLException("新增寵物時沒有取得識別碼。");
                 return mapPet(rs);
@@ -116,7 +118,8 @@ public final class PetDAO {
 
     public void save(Pet pet) throws SQLException {
         String sql = """
-                UPDATE pets SET name = ?, species_id = ?, stage = ?, hunger = ?, mood = ?, last_interact_at = ?
+                UPDATE pets SET name = ?, species_id = ?, stage = ?, hunger = ?, mood = ?, last_interact_at = ?,
+                                stage_started_at = ?
                 WHERE id = ? AND owner_id = ?
                 """;
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
@@ -126,8 +129,9 @@ public final class PetDAO {
             ps.setInt(4, pet.getHunger());
             ps.setInt(5, pet.getMood());
             ps.setObject(6, pet.getLastInteractAt());
-            ps.setInt(7, pet.getId());
-            ps.setInt(8, pet.getOwnerId());
+            ps.setObject(7, pet.getStageStartedAt());
+            ps.setInt(8, pet.getId());
+            ps.setInt(9, pet.getOwnerId());
             if (ps.executeUpdate() != 1) throw new SQLException("更新寵物失敗。");
         }
     }
@@ -175,6 +179,7 @@ public final class PetDAO {
                 rs.getString("icon"), rs.getString("rarity"));
         return new Pet(rs.getInt("id"), rs.getInt("owner_id"), species, rs.getString("name"),
                 rs.getString("stage"), rs.getInt("hunger"), rs.getInt("mood"),
-                rs.getObject("last_interact_at", LocalDateTime.class), rs.getObject("created_at", LocalDateTime.class));
+                rs.getObject("last_interact_at", LocalDateTime.class), rs.getObject("created_at", LocalDateTime.class),
+                rs.getObject("stage_started_at", LocalDateTime.class));
     }
 }
